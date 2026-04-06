@@ -26,8 +26,11 @@ dependencies {
     // Драйвер SQLite
     implementation("org.xerial:sqlite-jdbc:3.45.3.0")
 
-    // дата для дб
+    // работа с датами
     implementation("org.jetbrains.exposed:exposed-java-time:0.51.1")
+
+    // работа с файловой системой
+    //implementation("org.jetbrains.compose.components:components-swing:1.6.11")
 }
 
 compose.desktop {

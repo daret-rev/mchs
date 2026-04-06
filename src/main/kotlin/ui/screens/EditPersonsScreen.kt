@@ -25,6 +25,7 @@ import com.dar.daret_rev.models.SkydivingDay
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.update
 
 
 class EditPersonsScreen {
@@ -63,6 +64,16 @@ fun EditPersonsScreen(
         val value = score.toIntOrNull()
         if (value != null && value >= 0) null else "Введите ЧИСЛО больше или равное 0"
     }
+
+    // поля для диалога редактирования
+    var showEditDialog by remember { mutableStateOf(false) }
+    var personToEdit by remember { mutableStateOf<PersonItem?>(null) }
+    var editName by remember { mutableStateOf("") }
+    var editTotalScore by remember { mutableStateOf("") }
+    var editYearScore by remember { mutableStateOf("") }
+    var editNameError by remember { mutableStateOf<String?>(null) }
+    var editTotalError by remember { mutableStateOf<String?>(null) }
+    var editYearError by remember { mutableStateOf<String?>(null) }
 
     val persons = remember(updateTrigger) {
         transaction {
@@ -127,7 +138,13 @@ fun EditPersonsScreen(
                 items(filteredPersons) { person ->
                     PersonCard(
                         person = person,
-                        onEdit = { onEditEmployee(person.id) },
+                        onEdit = {
+                            personToEdit = person
+                            editName = person.name
+                            editTotalScore = person.scoreOfSkydiving.toString()
+                            editYearScore = person.scoreOfSkydivingYear.toString()
+                            showEditDialog = true
+                        },
                         onDelete = {
                             personToDelete = person
                             showDeleteDialog = true
@@ -229,6 +246,101 @@ fun EditPersonsScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { showAddDialog = false }) {
+                        Text("Отмена")
+                    }
+                }
+            )
+        }
+
+        // диалог редактирования сотрудников
+        if (showEditDialog && personToEdit != null) {
+            AlertDialog(
+                onDismissRequest = { showEditDialog = false },
+                title = { Text("Редактировать сотрудника") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = editName,
+                            onValueChange = {
+                                editName = it
+                                editNameError = validateName(it)
+                            },
+                            placeholder = { Text("Фамилия Имя Отчество") },
+                            isError = editNameError != null,
+                            singleLine = true
+                        )
+                        if (editNameError != null) {
+                            Text(
+                                text = editNameError!!,
+                                color = MaterialTheme.colors.error,
+                                style = MaterialTheme.typography.caption,
+                                modifier = Modifier.padding(start = 16.dp, top = 4.dp)
+                            )
+                        }
+                        OutlinedTextField(
+                            value = editTotalScore,
+                            onValueChange = {
+                                editTotalScore = it
+                                editTotalError = validateScore(it)
+                            },
+                            placeholder = { Text("Общее количество прыжков") },
+                            isError = editTotalError != null,
+                            singleLine = true
+                        )
+                        if (editTotalError != null) {
+                            Text(
+                                text = editTotalError!!,
+                                color = MaterialTheme.colors.error,
+                                style = MaterialTheme.typography.caption,
+                                modifier = Modifier.padding(start = 16.dp, top = 4.dp)
+                            )
+                        }
+                        OutlinedTextField(
+                            value = editYearScore,
+                            onValueChange = {
+                                editYearScore = it
+                                editYearError = validateScore(it)
+                            },
+                            placeholder = { Text("Прыжков за текущий год") },
+                            isError = editYearError != null,
+                            singleLine = true
+                        )
+                        if (editYearError != null) {
+                            Text(
+                                text = editYearError!!,
+                                color = MaterialTheme.colors.error,
+                                style = MaterialTheme.typography.caption,
+                                modifier = Modifier.padding(start = 16.dp, top = 4.dp)
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val nameValid = validateName(editName) == null
+                            val totalValid = validateScore(editTotalScore) == null
+                            val yearValid = validateScore(editYearScore) == null
+
+                            if (nameValid && totalValid && yearValid) {
+                                transaction {
+                                    Persons.update({ Persons.id eq personToEdit!!.id }) {
+                                        it[Persons.name] = editName.trim()
+                                        it[Persons.scoreOfSkydiving] = editTotalScore.toIntOrNull() ?: 0
+                                        it[Persons.scoreOfSkydivingYear] = editYearScore.toIntOrNull() ?: 0
+                                    }
+                                }
+                                updateTrigger++
+                                showEditDialog = false
+                                personToEdit = null
+                            }
+                        }
+                    ) {
+                        Text("Сохранить")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showEditDialog = false }) {
                         Text("Отмена")
                     }
                 }
