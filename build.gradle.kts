@@ -1,0 +1,43 @@
+plugins {
+    kotlin("jvm") version "2.2.21"
+    id("org.jetbrains.compose") version "1.7.3"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.2.21"
+}
+
+group = "com.dar.daret_rev"
+version = "1.0-SNAPSHOT"
+
+repositories {
+    mavenCentral()
+    maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
+    google()
+}
+
+dependencies {
+    testImplementation(kotlin("test"))
+
+    // Compose Desktop
+    implementation(compose.desktop.currentOs)
+    // ORM фреймворк Exposed
+    implementation("org.jetbrains.exposed:exposed-core:0.51.1")
+    implementation("org.jetbrains.exposed:exposed-dao:0.51.1")
+    implementation("org.jetbrains.exposed:exposed-jdbc:0.51.1")
+
+    // Драйвер SQLite
+    implementation("org.xerial:sqlite-jdbc:3.45.3.0")
+
+}
+
+compose.desktop {
+    application {
+        mainClass = "com.dar.daret_rev.MainKt"
+    }
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+tasks.test {
+    useJUnitPlatform()
+}
