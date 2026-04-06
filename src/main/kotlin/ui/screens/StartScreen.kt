@@ -1,6 +1,7 @@
 package com.dar.daret_rev.ui.screens
 
 
+import androidx.compose.foundation.clickable
 import com.dar.daret_rev.models.SkydivingDay
 
 
@@ -33,7 +34,7 @@ fun StartScreen(
     onNewMonthReport: () -> Unit,
     onNewDayReport: () -> Unit,
     onEditPersons: () -> Unit,
-    onOpenReport: (Int) -> Unit
+    onOpenReport: (String) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
 
@@ -105,7 +106,9 @@ fun StartScreen(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(filteredReports) { report ->
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenReport(report.name) },  // просто передаём имя
                         elevation = 2.dp,
                         shape = RoundedCornerShape(8.dp)
                     ) {

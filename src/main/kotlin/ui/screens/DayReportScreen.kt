@@ -15,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -56,6 +58,28 @@ fun DayReportScreen(
                 it[Persons.id] to it[Persons.name]
             }.toMap()
         }
+    }
+
+    // загрузка данных
+    LaunchedEffect(selectedDate) {
+        val existingRows = transaction {
+            SkydivingDay.select { SkydivingDay.date eq selectedDate }
+                .map {
+                    val person = Persons.select { Persons.id eq it[SkydivingDay.personID] }.single()
+                    DayReportRow(
+                        tempId = it[SkydivingDay.dayID],
+                        personId = it[SkydivingDay.personID],
+                        personName = person[Persons.name],
+                        exercise = it[SkydivingDay.exercise],
+                        count = it[SkydivingDay.count],
+                        totalAll = it[SkydivingDay.numScoreAll],
+                        totalYear = it[SkydivingDay.numScoreYear],
+                        totalPay = it[SkydivingDay.numScorePay]
+                    )
+                }
+        }
+        rows = existingRows
+        nextTempId = (existingRows.maxOfOrNull { it.tempId } ?: 0) + 1
     }
 
     // Функция пересчёта сумм для человека
@@ -261,147 +285,145 @@ fun TableRow(
     onDelete: () -> Unit,
     onCountChange: (Int) -> Unit
 ) {
-    var localExercise by remember { mutableStateOf(row.exercise) }
-    var localCount by remember { mutableStateOf(row.count.toString()) }
-    var isCountError by remember { mutableStateOf(false) }
+    key(row.tempId) {
+        var localExercise by remember { mutableStateOf(row.exercise) }
+        var localCount by remember { mutableStateOf(row.count.toString()) }
+        var isCountError by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(0.5.dp, Color.LightGray), // только горизонтальная граница
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // №
-        Text(
-            text = index.toString(),
+        Row(
             modifier = Modifier
-                .weight(0.5f)
-                .padding(8.dp)
-        )
-
-        VerticalDivider()
-
-        // Фамилия
-        Text(
-            text = row.personName,
-            modifier = Modifier
-                .weight(2f)
-                .padding(8.dp)
-        )
-
-        VerticalDivider()
-
-        // № упр.
-        OutlinedTextField(
-            value = localExercise,
-            onValueChange = {
-                localExercise = it
-                onUpdate(row.copy(exercise = it))
-            },
-            modifier = Modifier
-                .weight(1.5f)
-                .padding(4.dp),
-            singleLine = true,
-            placeholder = { Text("8,12,26", fontSize = 10.sp) },
-            colors = TextFieldDefaults.outlinedTextFieldColors(
-                focusedBorderColor = Color.Transparent,
-                unfocusedBorderColor = Color.Transparent
-            )
-        )
-
-        VerticalDivider()
-
-        // Кол-во
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(4.dp)
+                .fillMaxWidth()
+                .border(0.5.dp, Color.LightGray),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            // №
+            Text(
+                text = index.toString(),
+                modifier = Modifier
+                    .weight(0.5f)
+                    .padding(8.dp)
+            )
+
+            VerticalDivider(height = 48.dp)
+
+            // Фамилия
+            Text(
+                text = row.personName,
+                modifier = Modifier
+                    .weight(2f)
+                    .padding(8.dp)
+            )
+
+            VerticalDivider(height = 48.dp)
+
+            // № упр.
             OutlinedTextField(
-                value = localCount,
+                value = localExercise,
                 onValueChange = {
-                    localCount = it
-                    val countInt = it.toIntOrNull() ?: 0
-                    isCountError = countInt <= 0
-                    if (!isCountError) {
-                        onCountChange(countInt)
-                    }
+                    localExercise = it
+                    onUpdate(row.copy(exercise = it))
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .weight(1.5f)
+                    .padding(4.dp),
                 singleLine = true,
-                isError = isCountError,
-                placeholder = { Text("4", fontSize = 10.sp) },
+                placeholder = { Text("8,12,26", fontSize = 10.sp) },
                 colors = TextFieldDefaults.outlinedTextFieldColors(
                     focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent
                 )
             )
-            if (isCountError) {
-                Text(
-                    text = "> 0",
-                    color = Color.Red,
-                    fontSize = 8.sp
+
+            VerticalDivider(height = 48.dp)
+
+            // Кол-во
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(4.dp)
+            ) {
+                OutlinedTextField(
+                    value = localCount,
+                    onValueChange = {
+                        localCount = it
+                        val countInt = it.toIntOrNull() ?: 0
+                        isCountError = countInt <= 0
+                        if (!isCountError) {
+                            onCountChange(countInt)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    isError = isCountError,
+                    placeholder = { Text("4", fontSize = 10.sp) },
+                    colors = TextFieldDefaults.outlinedTextFieldColors(
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent
+                    )
                 )
+                if (isCountError) {
+                    Text(text = "> 0", color = Color.Red, fontSize = 8.sp)
+                }
             }
-        }
 
-        VerticalDivider()
+            VerticalDivider(height = 48.dp)
 
-        // Всего
-        Text(
-            text = row.totalAll,
-            modifier = Modifier
-                .weight(1f)
-                .padding(8.dp)
-        )
+            // Всего
+            Text(
+                text = row.totalAll,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(8.dp)
+            )
 
-        VerticalDivider()
+            VerticalDivider(height = 48.dp)
 
-        // В году
-        Text(
-            text = row.totalYear,
-            modifier = Modifier
-                .weight(1f)
-                .padding(8.dp)
-        )
+            // В году
+            Text(
+                text = row.totalYear,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(8.dp)
+            )
 
-        VerticalDivider()
+            VerticalDivider(height = 48.dp)
 
-        // К оплате
-        Text(
-            text = row.totalPay,
-            modifier = Modifier
-                .weight(1f)
-                .padding(8.dp)
-        )
+            // К оплате
+            Text(
+                text = row.totalPay,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(8.dp)
+            )
 
-        VerticalDivider()
+            VerticalDivider(height = 48.dp)
 
-        // Кнопки
-        Column(
-            modifier = Modifier
-                .weight(0.5f)
-                .padding(4.dp)
-        ) {
-            IconButton(onClick = onMoveUp, modifier = Modifier.size(24.dp)) {
-                Text("▲", fontSize = 12.sp)
-            }
-            IconButton(onClick = onMoveDown, modifier = Modifier.size(24.dp)) {
-                Text("▼", fontSize = 12.sp)
-            }
-            IconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
-                Icon(Icons.Default.Delete, null, modifier = Modifier.size(16.dp))
+            // Кнопки
+            Column(
+                modifier = Modifier
+                    .weight(0.5f)
+                    .padding(4.dp)
+            ) {
+                IconButton(onClick = onMoveUp, modifier = Modifier.size(24.dp)) {
+                    Text("▲", fontSize = 12.sp)
+                }
+                IconButton(onClick = onMoveDown, modifier = Modifier.size(24.dp)) {
+                    Text("▼", fontSize = 12.sp)
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
+                    Icon(Icons.Default.Delete, null, modifier = Modifier.size(16.dp))
+                }
             }
         }
     }
 }
 
 @Composable
-fun VerticalDivider() {
+fun VerticalDivider(height: Dp) {
     Box(
         modifier = Modifier
-            .fillMaxHeight()
             .width(1.dp)
+            .height(height)
             .background(Color.LightGray)
     )
 }

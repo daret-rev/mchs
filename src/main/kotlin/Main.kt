@@ -39,13 +39,18 @@ fun main() = application {
         MaterialTheme {
             Surface(modifier = Modifier.fillMaxSize()) {
                 var currentScreen by remember { mutableStateOf("start") }
+                var selectedReportDate by remember { mutableStateOf("") }
+                var selectedReportId by remember { mutableStateOf(0) }
 
                 when (currentScreen) {
                     "start" -> StartScreen(
                         onNewMonthReport = { currentScreen = "newMonthReport" },
                         onNewDayReport = { currentScreen = "newDayReport" },
                         onEditPersons = { currentScreen = "editPersons" },
-                        onOpenReport = { reportId -> println("Открыть отчёт $reportId") }
+                        onOpenReport = { reportName ->
+                            selectedReportDate = reportName
+                            currentScreen = "openDayReport"
+                        }
                     )
                     "newReport" -> {
                         // TODO: экран создания отчёта
@@ -61,6 +66,29 @@ fun main() = application {
                             currentScreen = "editPersons"
                         }
                     )
+                    "openDayReport" -> {
+                        DayReportScreen(
+                            selectedDate = selectedReportDate,
+                            onSave = { _, rows ->
+                                transaction {
+                                    SkydivingDay.deleteWhere { SkydivingDay.date eq selectedReportDate }
+                                    rows.forEach { row ->
+                                        SkydivingDay.insert {
+                                            it[SkydivingDay.personID] = row.personId
+                                            it[SkydivingDay.date] = selectedReportDate
+                                            it[SkydivingDay.exercise] = row.exercise
+                                            it[SkydivingDay.count] = row.count
+                                            it[SkydivingDay.numScoreAll] = row.totalAll
+                                            it[SkydivingDay.numScoreYear] = row.totalYear
+                                            it[SkydivingDay.numScorePay] = row.totalPay
+                                        }
+                                    }
+                                }
+                                currentScreen = "start"
+                            },
+                            onBack = { currentScreen = "start" }
+                        )
+                    }
                     "newDayReport" -> {
                         var showDatePicker by remember { mutableStateOf(true) }
                         var selectedDate by remember { mutableStateOf<LocalDate?>(null) }

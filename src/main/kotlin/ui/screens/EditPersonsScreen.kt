@@ -215,6 +215,7 @@ fun EditPersonsScreen(
                                 }
                                 newPersonName = ""
                                 initialScore = ""
+                                initialYearScore = ""
                                 nameError = null
                                 scoreError = null
                                 yearScoreError = null
