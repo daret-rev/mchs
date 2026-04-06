@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.sp
 import org.jetbrains.exposed.sql.transactions.transaction
 import com.dar.daret_rev.models.Persons
 import com.dar.daret_rev.models.SkydivingDay
+import com.dar.daret_rev.utils.RecalcResult
+import com.dar.daret_rev.utils.RecalcService
 import org.jetbrains.exposed.sql.select
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
@@ -37,19 +39,24 @@ data class DayReportRow(
     var count: Int,
     var totalAll: String = "",
     var totalYear: String = "",
-    var totalPay: String = ""
+    var totalPay: String = "",
+    var isChanged: Boolean = false
 )
 
 @Composable
 fun DayReportScreen(
-    selectedDate: String,
-    onSave: (String, List<DayReportRow>) -> Unit,
+    selectedDate: LocalDate,
+    onSave: (LocalDate, List<DayReportRow>) -> Unit,
     onBack: () -> Unit
 ) {
     var rows by remember { mutableStateOf<List<DayReportRow>>(emptyList()) }
     var showAddPersonDialog by remember { mutableStateOf(false) }
+    var showBackDialog by remember { mutableStateOf(false) }
     var nextTempId by remember { mutableStateOf(1) }
     val lazyListState = rememberLazyListState()
+
+    var changesMap by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) } // personId -> delta (старое - новое)
+    var showRecalcButton by remember { mutableStateOf(false) }
 
     // Загрузка сотрудников
     val persons = remember {
@@ -74,9 +81,11 @@ fun DayReportScreen(
                         count = it[SkydivingDay.count],
                         totalAll = it[SkydivingDay.numScoreAll],
                         totalYear = it[SkydivingDay.numScoreYear],
-                        totalPay = it[SkydivingDay.numScorePay]
+                        totalPay = it[SkydivingDay.numScorePay],
+                        isChanged = true
                     )
                 }
+                .sortedBy { it.personName }
         }
         rows = existingRows
         nextTempId = (existingRows.maxOfOrNull { it.tempId } ?: 0) + 1
@@ -119,16 +128,34 @@ fun DayReportScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Button(onClick = onBack) {
+            Button(
+                onClick = {
+                    if (rows.isNotEmpty()) {
+                        showBackDialog = true
+                    } else {
+                        onBack()
+                    }
+                }
+            ) {
                 Text("← Назад")
             }
-            Text("Отчёт за день: $selectedDate", style = MaterialTheme.typography.h6)
+            val dateFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+            Text("Отчёт за день: ${selectedDate.format(dateFormatter)}", style = MaterialTheme.typography.h6)
+            /*
+            // Кнопка "Сохранить" в верхнем меню
             Button(
-                onClick = { onSave(selectedDate, rows) },
-                colors = ButtonDefaults.buttonColors(backgroundColor = Color(0xFF4CAF50))
-            ) {
-                Text("Сохранить")
-            }
+                onClick = {
+                    saveAndRecalc(
+                        selectedDate = selectedDate,
+                        rows = rows,
+                        changesMap = changesMap,
+                        onSave = onSave,
+                        onRecalc = { date, map -> RecalcService.recalculate(date, map) },
+                        onClose = onBack
+                    )
+                }
+            ) { Text("Сохранить") }
+             */
         }
 
         Spacer(Modifier.height(16.dp))
@@ -144,7 +171,7 @@ fun DayReportScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF2196F3))
+                        .background(Color(0xFF5900FF))
                         .border(1.dp, Color.Black),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
@@ -191,15 +218,40 @@ fun DayReportScreen(
                                 rows = rows.filterIndexed { i, _ -> i != index }
                             },
                             onCountChange = { newCount ->
-                                val totals = recalculateTotals(row.personId, newCount)
-                                val updatedRow = row.copy(
-                                    count = newCount,
-                                    totalAll = totals.first,
-                                    totalYear = totals.second,
-                                    totalPay = totals.third
-                                )
-                                rows = rows.mapIndexed { i, r ->
-                                    if (i == index) updatedRow else r
+                                val oldCount = row.count
+                                if (oldCount != newCount) {
+                                    val delta = newCount - oldCount
+                                    changesMap = changesMap.toMutableMap().apply {
+                                        this[row.personId] = (this[row.personId] ?: 0) + delta
+                                    }
+                                    showRecalcButton = true
+
+                                    val updatedRow = if (row.isChanged) {
+                                        // Существующая строка — сдвигаем диапазоны на дельту
+                                        val shiftAll = shiftRange(row.totalAll, delta)
+                                        val shiftYear = shiftRange(row.totalYear, delta)
+                                        val shiftPay = shiftRange(row.totalPay, delta)
+                                        row.copy(
+                                            count = newCount,
+                                            totalAll = shiftAll,
+                                            totalYear = shiftYear,
+                                            totalPay = shiftPay,
+                                            isChanged = true
+                                        )
+                                    } else {
+                                        // Новая строка — пересчитываем с нуля
+                                        val totals = recalculateTotals(row.personId, newCount)
+                                        row.copy(
+                                            count = newCount,
+                                            totalAll = totals.first,
+                                            totalYear = totals.second,
+                                            totalPay = totals.third,
+                                            isChanged = true
+                                        )
+                                    }
+                                    rows = rows.mapIndexed { i, r ->
+                                        if (i == index) updatedRow else r
+                                    }
                                 }
                             }
                         )
@@ -220,7 +272,7 @@ fun DayReportScreen(
                         if (rows.none { it.personId == id }) {
                             TextButton(
                                 onClick = {
-                                    rows = rows + DayReportRow(
+                                    val newRow = DayReportRow(
                                         tempId = nextTempId,
                                         personId = id,
                                         personName = name,
@@ -230,6 +282,7 @@ fun DayReportScreen(
                                         totalYear = "",
                                         totalPay = ""
                                     )
+                                    rows = (rows + newRow).sortedBy { it.personName }
                                     nextTempId++
                                     showAddPersonDialog = false
                                 }
@@ -244,6 +297,51 @@ fun DayReportScreen(
             confirmButton = {
                 TextButton(onClick = { showAddPersonDialog = false }) {
                     Text("Отмена")
+                }
+            }
+        )
+    }
+
+    // Диалог подтверждения выхода
+    if (showBackDialog) {
+        AlertDialog(
+            onDismissRequest = { showBackDialog = false },
+            title = { Text("Несохранённые изменения") },
+            text = { Text("Сохранить изменения перед выходом?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        saveAndRecalc(
+                            selectedDate = selectedDate,
+                            rows = rows,
+                            changesMap = changesMap,
+                            onSave = onSave,
+                            onRecalc = { date, map -> RecalcService.recalculate(date, map) },
+                            onClose = { showBackDialog = false; onBack() }
+                        )
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF9C27B0))
+                ) {
+                    Text("Сохранить")
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            showBackDialog = false
+                            onBack()
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color.Red)
+                    ) {
+                        Text("Не сохранять")
+                    }
+                    TextButton(
+                        onClick = { showBackDialog = false },
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color.Gray)
+                    ) {
+                        Text("Отмена")
+                    }
                 }
             }
         )
@@ -404,12 +502,14 @@ fun TableRow(
                     .weight(0.5f)
                     .padding(4.dp)
             ) {
+                /*
                 IconButton(onClick = onMoveUp, modifier = Modifier.size(24.dp)) {
                     Text("▲", fontSize = 12.sp)
                 }
                 IconButton(onClick = onMoveDown, modifier = Modifier.size(24.dp)) {
                     Text("▼", fontSize = 12.sp)
                 }
+                 */
                 IconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
                     Icon(Icons.Default.Delete, null, modifier = Modifier.size(16.dp))
                 }
@@ -426,4 +526,40 @@ fun VerticalDivider(height: Dp) {
             .height(height)
             .background(Color.LightGray)
     )
+}
+
+fun saveAndRecalc(
+    selectedDate: LocalDate,
+    rows: List<DayReportRow>,
+    changesMap: Map<Int, Int>,
+    onSave: (LocalDate, List<DayReportRow>) -> Unit,
+    onRecalc: (LocalDate, Map<Int, Int>) -> RecalcResult,
+    onClose: () -> Unit
+) {
+    // 1. Сохраняем текущий отчёт
+    onSave(selectedDate, rows)
+
+    // 2. Если есть изменения, запускаем сервис
+    if (changesMap.isNotEmpty()) {
+        val result = onRecalc(selectedDate, changesMap)
+        if (!result.success) {
+            // Показать ошибку
+        }
+    }
+
+    // 3. Закрываем
+    onClose()
+}
+
+fun shiftRange(range: String, delta: Int): String {
+    if (range.isEmpty()) return ""
+    val parts = range.split("-")
+    return if (parts.size == 1) {
+        val num = parts[0].toIntOrNull() ?: return range
+        (num + delta).toString()  // было num - delta
+    } else {
+        val start = parts[0].toIntOrNull() ?: return range
+        val end = parts[1].toIntOrNull() ?: return range
+        "${start + delta}-${end + delta}"
+    }
 }

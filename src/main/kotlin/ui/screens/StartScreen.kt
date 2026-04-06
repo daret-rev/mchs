@@ -13,14 +13,20 @@ import androidx.compose.material.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 //@OptIn(ExperimentalMaterialApi::class)
 
@@ -40,7 +46,10 @@ fun StartScreen(
 
     var updateTrigger by remember { mutableStateOf(0) }
 
-    val reports = remember {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var reportToDelete by remember { mutableStateOf<ReportItem?>(null) }
+
+    val reports = remember(updateTrigger) {
         transaction {
             SkydivingDay.selectAll()
                 .groupBy { it[SkydivingDay.date] }
@@ -48,7 +57,7 @@ fun StartScreen(
                 .map { date ->
                     ReportItem(
                         id = date.hashCode(),
-                        name = date
+                        name = date.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
                     )
                 }
         }
@@ -108,15 +117,57 @@ fun StartScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenReport(report.name) },  // просто передаём имя
+                            .clickable { onOpenReport(report.name) },
                         elevation = 2.dp,
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text(
-                            report.name,
-                            modifier = Modifier.padding(16.dp),
-                            style = MaterialTheme.typography.body1
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                report.name,
+                                modifier = Modifier.padding(16.dp),
+                                style = MaterialTheme.typography.body1
+                            )
+                            IconButton(
+                                onClick = {
+                                    reportToDelete = report
+                                    showDeleteDialog = true
+                                }
+                            ) {
+                                Icon(Icons.Default.Delete, null, tint = Color.Red)
+                            }
+
+                            if (showDeleteDialog && reportToDelete != null) {
+                                AlertDialog(
+                                    onDismissRequest = { showDeleteDialog = false },
+                                    title = { Text("Подтверждение") },
+                                    text = { Text("Удалить отчёт ${reportToDelete?.name}?") },
+                                    confirmButton = {
+                                        TextButton(
+                                            onClick = {
+                                                val reportDate = LocalDate.parse(reportToDelete!!.name, DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+                                                transaction {
+                                                    SkydivingDay.deleteWhere { SkydivingDay.date eq reportDate }
+                                                }
+                                                updateTrigger++
+                                                showDeleteDialog = false
+                                                reportToDelete = null
+                                            }
+                                        ) {
+                                            Text("Удалить")
+                                        }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { showDeleteDialog = false }) {
+                                            Text("Отмена")
+                                        }
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -1,11 +1,13 @@
 package com.dar.daret_rev.models
 
 import org.jetbrains.exposed.sql.*
+import java.time.LocalDate
+import org.jetbrains.exposed.sql.javatime.date
 
 object SkydivingDay : Table("SkydivingDay") {
     val dayID = integer("dayID").autoIncrement()
     val personID = integer("personID").references(Persons.id)
-    val date = varchar("date", 20)
+    val date = date("date")
     val exercise = varchar("exercise", 50)
     val count = integer("count")
     val numScoreAll = varchar("numScoreAll", 50)
