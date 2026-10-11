@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.jetbrains.exposed.sql.transactions.transaction
 import com.dar.daret_rev.models.Persons
 import com.dar.daret_rev.models.SkydivingDay
@@ -195,19 +194,19 @@ fun DayReportScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF5900FF))
+                        .background(MaterialTheme.colors.primary)
                         .border(1.dp, Color.Black),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    Text("№", modifier = Modifier.weight(0.5f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
-                    Text("Фамилия И.О.", modifier = Modifier.weight(2f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
-                    Text("№ упр.", modifier = Modifier.weight(1.5f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
-                    Text("Прыжки", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
-                    Text("Сложности", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
-                    Text("Всего", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
-                    Text("В году", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
-                    Text("К оплате", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
-                    Text("", modifier = Modifier.weight(0.5f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
+                    Text("№", modifier = Modifier.weight(0.5f).border(1.dp, Color.Black).padding(10.dp), color = Color.White, style = MaterialTheme.typography.body2)
+                    Text("Фамилия И.О.", modifier = Modifier.weight(2f).border(1.dp, Color.Black).padding(10.dp), color = Color.White, style = MaterialTheme.typography.body2)
+                    Text("№ упр.", modifier = Modifier.weight(1.5f).border(1.dp, Color.Black).padding(10.dp), color = Color.White, style = MaterialTheme.typography.body2)
+                    Text("Прыжки", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(10.dp), color = Color.White, style = MaterialTheme.typography.body2)
+                    Text("Сложности", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(10.dp), color = Color.White, style = MaterialTheme.typography.body2)
+                    Text("Всего", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(10.dp), color = Color.White, style = MaterialTheme.typography.body2)
+                    Text("В году", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(10.dp), color = Color.White, style = MaterialTheme.typography.body2)
+                    Text("К оплате", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(10.dp), color = Color.White, style = MaterialTheme.typography.body2)
+                    Text("", modifier = Modifier.weight(0.5f).border(1.dp, Color.Black).padding(10.dp), color = Color.White, style = MaterialTheme.typography.body2)
                 }
 
                 // Строки таблицы
@@ -332,7 +331,7 @@ fun DayReportScreen(
                             onClose = { showBackDialog = false; onBack() }
                         )
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF9C27B0))
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colors.primary)
                 ) {
                     Text("Сохранить")
                 }
@@ -344,7 +343,7 @@ fun DayReportScreen(
                             showBackDialog = false
                             onBack()
                         },
-                        colors = ButtonDefaults.textButtonColors(contentColor = Color.Red)
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colors.secondary)
                     ) {
                         Text("Не сохранять")
                     }
@@ -439,7 +438,7 @@ fun TableRow(
                     .weight(1.5f)
                     .padding(4.dp),
                 singleLine = true,
-                placeholder = { Text("8,12,26", fontSize = 10.sp) },
+                placeholder = { Text("8,12,26", style = MaterialTheme.typography.body2) },
                 colors = TextFieldDefaults.outlinedTextFieldColors(
                     focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent
@@ -467,14 +466,14 @@ fun TableRow(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     isError = isCountError,
-                    placeholder = { Text("4", fontSize = 10.sp) },
+                    placeholder = { Text("4", style = MaterialTheme.typography.body2) },
                     colors = TextFieldDefaults.outlinedTextFieldColors(
                         focusedBorderColor = Color.Transparent,
                         unfocusedBorderColor = Color.Transparent
                     )
                 )
                 if (isCountError) {
-                    Text(text = "> 0", color = Color.Red, fontSize = 8.sp)
+                    Text(text = "> 0", color = MaterialTheme.colors.error, style = MaterialTheme.typography.body2)
                 }
             }
 
@@ -488,7 +487,7 @@ fun TableRow(
                 },
                 modifier = Modifier.weight(1f).padding(4.dp),
                 singleLine = true,
-                placeholder = { Text("8", fontSize = 10.sp) },
+                placeholder = { Text("8", style = MaterialTheme.typography.body2) },
                 isError = localComplexities.toIntOrNull()?.let { it < 0 } ?: true
             )
 

@@ -11,7 +11,9 @@ import org.jetbrains.exposed.sql.transactions.transaction
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTPPr
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTcPr
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTTrPr
+import org.openxmlformats.schemas.wordprocessingml.x2006.main.STTblWidth
 import java.io.File
+import java.math.BigInteger
 import java.time.LocalDate
 import java.time.Month
 import java.time.format.DateTimeFormatter
@@ -162,28 +164,45 @@ object MonthlyReportService {
             }
             cells.forEachIndexed { cellIndex, cell ->
                 cellProperties[cellIndex]?.let { cell.ctTc.tcPr = it.copy() as CTTcPr }
+                if (index == 0) {
+                    val margins = cell.ctTc.tcPr.tcMar ?: cell.ctTc.tcPr.addNewTcMar()
+                    val topMargin = if (margins.isSetTop) margins.top else margins.addNewTop()
+                    topMargin.w = BigInteger.valueOf(120)
+                    topMargin.type = STTblWidth.DXA
+                }
             }
+            cells[1].verticalAlignment = XWPFTableCell.XWPFVertAlign.CENTER
 
             val jumpTotal = entries.sumOf { it.entry.count }
             val complexityTotal = entries.sumOf { it.entry.complexities }
             val payTotals = entries.map { it.yearRange }
 
-            setCellLines(cells[0], listOf((index + 1).toString()), paragraphProperties[0])
-            setCellLines(cells[1], formatPersonName(person.name, person.position).split("\n"), paragraphProperties[1])
-            setCellLines(cells[2], entries.map { it.entry.date.format(dateFormatter) }, paragraphProperties[2])
-            setCellLines(cells[3], entries.map { it.entry.exercise }, paragraphProperties[3])
-            setCellLines(cells[4], entries.map { it.allRange }, paragraphProperties[4])
-            setCellLines(cells[5], entries.map { it.yearRange }, paragraphProperties[5])
-            setCellLines(cells[6], payTotals, paragraphProperties[6])
+            setCellLines(cells[0], listOf((index + 1).toString(), ""), paragraphProperties[0])
+            setCellLines(
+                cells[1],
+                formatPersonName(person.name, person.position).split("\n") + "",
+                paragraphProperties[1]
+            )
+            setCellLines(cells[2], entries.map { it.entry.date.format(dateFormatter) } + "", paragraphProperties[2])
+            setCellLines(cells[3], entries.map { it.entry.exercise } + "", paragraphProperties[3])
+            setCellLines(cells[4], entries.map { it.allRange } + "", paragraphProperties[4])
+            setCellLines(cells[5], entries.map { it.yearRange } + "", paragraphProperties[5])
+            setCellLines(cells[6], payTotals + "", paragraphProperties[6])
             setCellLines(
                 cells[7],
                 entries.map { "${it.entry.count}/${it.entry.complexities}" } + "$jumpTotal/$complexityTotal",
-                paragraphProperties[7]
+                paragraphProperties[7],
+                boldLastLine = true
             )
         }
     }
 
-    private fun setCellLines(cell: XWPFTableCell, lines: List<String>, paragraphProperties: CTPPr?) {
+    private fun setCellLines(
+        cell: XWPFTableCell,
+        lines: List<String>,
+        paragraphProperties: CTPPr?,
+        boldLastLine: Boolean = false
+    ) {
         require(lines.isNotEmpty())
         while (cell.paragraphs.isNotEmpty()) {
             cell.removeParagraph(cell.paragraphs.lastIndex)
@@ -193,6 +212,9 @@ object MonthlyReportService {
         lines.forEachIndexed { index, line ->
             val run = paragraph.createRun()
             run.setText(line)
+            if (boldLastLine && index == lines.lastIndex) {
+                run.isBold = true
+            }
             if (index < lines.lastIndex) {
                 run.addBreak()
             }
@@ -214,7 +236,7 @@ object MonthlyReportService {
         } else {
             name
         }
-        return if (position.contains("инструктор", ignoreCase = true)) {
+        return if (position.isNotBlank()) {
             "$shortName\n($position)"
         } else {
             shortName

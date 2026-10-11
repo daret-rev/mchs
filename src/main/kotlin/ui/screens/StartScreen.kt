@@ -16,10 +16,10 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.dar.daret_rev.utils.ExportService
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
@@ -43,6 +43,8 @@ fun StartScreen(
     onNewMonthReport: () -> Unit,
     onNewDayReport: () -> Unit,
     onEditPersons: () -> Unit,
+    fontScale: Float,
+    onFontScaleChange: (Float) -> Unit,
     onOpenReport: (String) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -56,6 +58,8 @@ fun StartScreen(
 
     // меню файлов
     var showFileMenu by remember { mutableStateOf(false) }
+    var showStatisticsMessage by remember { mutableStateOf(false) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
 
     val reports = remember(updateTrigger) {
         transaction {
@@ -82,12 +86,27 @@ fun StartScreen(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.Start
         ) {
-            Button(onClick = { showFileMenu = true }) {
+            Button(
+                onClick = { showFileMenu = true },
+                shape = RoundedCornerShape(10.dp)
+            ) {
                 Text("Файл")
             }
             Spacer(Modifier.width(8.dp))
-            Button(onClick = { /* заглушка */ }) {
+            OutlinedButton(
+                onClick = { showStatisticsMessage = true },
+                shape = RoundedCornerShape(10.dp)
+            ) {
                 Text("Статистика")
+            }
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(
+                onClick = { showSettingsDialog = true },
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(Icons.Default.Settings, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Настройки")
             }
         }
 
@@ -100,16 +119,18 @@ fun StartScreen(
             ) {
                 Button(
                     onClick = onEditPersons,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(12.dp),
                 ) {
                     Icon(Icons.Default.Person, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Редактировать сотрудников")
+                    Text("Сотрудники")
                 }
 
                 Button(
                     onClick = onNewDayReport,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(12.dp),
                 ) {
                     Icon(Icons.Default.DateRange, null)
                     Spacer(Modifier.width(8.dp))
@@ -118,7 +139,8 @@ fun StartScreen(
 
                 Button(
                     onClick = onNewMonthReport,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(12.dp),
                 ) {
                     Icon(Icons.Default.Add, null)
                     Spacer(Modifier.width(8.dp))
@@ -164,49 +186,104 @@ fun StartScreen(
                                         showDeleteDialog = true
                                     }
                                 ) {
-                                    Icon(Icons.Default.Delete, null, tint = Color.Red)
+                                    Icon(Icons.Default.Delete, null, tint = MaterialTheme.colors.secondary)
                                 }
                             }
+
                         }
                     }
                 }
             }
+        }
 
-            if (showFileMenu) {
-                AlertDialog(
-                    onDismissRequest = { showFileMenu = false },
-                    title = { Text("Файл") },
-                    text = {
-                        Column {
-                            TextButton(
-                                onClick = {
-                                    val dialog = FileDialog(Frame(), "Сохранить архив", FileDialog.SAVE)
-                                    dialog.file = "export.mchs"
-                                    dialog.isVisible = true
-                                    if (dialog.file != null) {
-                                        val path = dialog.directory
-                                        val name = dialog.file
-                                        val success = ExportService.export("ALL", path, name)
-                                        if (success) {
-                                            println("Экспорт успешен")
-                                        } else {
-                                            println("Ошибка экспорта")
-                                        }
-                                    }
-                                    showFileMenu = false
-                                }
+        if (showStatisticsMessage) {
+            AlertDialog(
+                onDismissRequest = { showStatisticsMessage = false },
+                title = { Text("Статистика") },
+                text = { Text("Данная функция пока не реализована") },
+                confirmButton = {
+                    TextButton(onClick = { showStatisticsMessage = false }) {
+                        Text("Понятно")
+                    }
+                }
+            )
+        }
+
+        if (showSettingsDialog) {
+            val fontScaleOptions = listOf(1f, 1.15f, 1.3f, 1.5f)
+            AlertDialog(
+                onDismissRequest = { showSettingsDialog = false },
+                title = { Text("Настройки отображения") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Размер шрифта")
+                        fontScaleOptions.forEach { scale ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onFontScaleChange(scale) }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Экспорт всех данных (.mchs)")
+                                RadioButton(
+                                    selected = fontScale == scale,
+                                    onClick = { onFontScaleChange(scale) }
+                                )
+                                Text(
+                                    when (scale) {
+                                        1f -> "Стандартный"
+                                        1.15f -> "Крупный"
+                                        1.3f -> "Очень крупный"
+                                        else -> "Максимальный"
+                                    },
+                                    modifier = Modifier.padding(start = 8.dp)
+                                )
                             }
                         }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { showFileMenu = false }) {
-                            Text("Отмена")
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showSettingsDialog = false }) {
+                        Text("Готово")
+                    }
+                }
+            )
+        }
+
+        if (showFileMenu) {
+            AlertDialog(
+                onDismissRequest = { showFileMenu = false },
+                title = { Text("Файл") },
+                text = {
+                    Column {
+                        TextButton(
+                            onClick = {
+                                val dialog = FileDialog(Frame(), "Сохранить архив", FileDialog.SAVE)
+                                dialog.file = "export.mchs"
+                                dialog.isVisible = true
+                                if (dialog.file != null) {
+                                    val path = dialog.directory
+                                    val name = dialog.file
+                                    val success = ExportService.export("ALL", path, name)
+                                    if (success) {
+                                        println("Экспорт успешен")
+                                    } else {
+                                        println("Ошибка экспорта")
+                                    }
+                                }
+                                showFileMenu = false
+                            }
+                        ) {
+                            Text("Экспорт всех данных (.mchs)")
                         }
                     }
-                )
-            }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showFileMenu = false }) {
+                        Text("Отмена")
+                    }
+                }
+            )
         }
     }
 }

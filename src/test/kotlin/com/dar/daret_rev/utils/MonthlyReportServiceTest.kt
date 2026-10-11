@@ -46,6 +46,16 @@ class MonthlyReportServiceTest {
                 assertEquals(8, table.getRow(1).tableCells.size)
                 assertEquals(8, table.getRow(2).tableCells.size)
                 assertEquals(8, table.getRow(3).tableCells.size)
+                assertTrue(table.getRow(3).getCell(1).text.contains("Тестов И.П."))
+                assertTrue(table.getRow(3).getCell(1).text.contains("(Спасатель)"))
+                assertEquals(
+                    org.apache.poi.xwpf.usermodel.XWPFTableCell.XWPFVertAlign.CENTER,
+                    table.getRow(3).getCell(1).verticalAlignment
+                )
+                assertEquals(
+                    "120",
+                    table.getRow(3).getCell(0).ctTc.tcPr.tcMar.top.w.toString()
+                )
                 assertTrue(table.getRow(0).getCell(4).text.contains("Какие по счету выполнены"))
                 assertTrue(table.getRow(1).getCell(4).text.contains("всего"))
                 assertTrue(table.getRow(1).getCell(6).text.contains("подлежащие"))
@@ -61,6 +71,18 @@ class MonthlyReportServiceTest {
                 assertTrue(table.getRow(3).getCell(7).text.contains("4/8"))
                 assertTrue(table.getRow(3).getCell(7).text.contains("3/2"))
                 assertTrue(table.getRow(3).getCell(7).text.contains("7/10"))
+                for (column in 0..6) {
+                    assertTrue(
+                        table.getRow(3).getCell(column).paragraphs.single().runs.last().text().isEmpty(),
+                        "Column $column should have a blank subtotal line"
+                    )
+                }
+                val paymentRuns = table.getRow(3).getCell(7).paragraphs.single().runs
+                assertEquals("4/8", paymentRuns[0].text().trim())
+                assertEquals("3/2", paymentRuns[1].text().trim())
+                assertEquals("7/10", paymentRuns.last().text())
+                assertEquals(true, paymentRuns.last().isBold)
+                assertEquals(false, paymentRuns[0].isBold)
                 val intro = document.paragraphs.single { it.text.startsWith("В соответствии") }
                 assertTrue(intro.text.contains("с 16 марта по 17 марта 2026 года"))
             }

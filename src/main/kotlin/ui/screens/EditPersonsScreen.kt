@@ -7,6 +7,8 @@ import com.dar.daret_rev.models.Persons
 
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +20,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -80,11 +83,9 @@ fun EditPersonsScreen(
     var showEditDialog by remember { mutableStateOf(false) }
     var personToEdit by remember { mutableStateOf<PersonItem?>(null) }
     var editName by remember { mutableStateOf("") }
-    var editTotalScore by remember { mutableStateOf("") }
-    var editYearScore by remember { mutableStateOf("") }
+    var editPosition by remember { mutableStateOf("") }
     var editNameError by remember { mutableStateOf<String?>(null) }
-    var editTotalError by remember { mutableStateOf<String?>(null) }
-    var editYearError by remember { mutableStateOf<String?>(null) }
+    var editPositionError by remember { mutableStateOf<String?>(null) }
 
     val persons = remember(updateTrigger) {
         transaction {
@@ -155,8 +156,9 @@ fun EditPersonsScreen(
                         onEdit = {
                             personToEdit = person
                             editName = person.name
-                            editTotalScore = person.scoreOfSkydiving.toString()
-                            editYearScore = person.scoreOfSkydivingYear.toString()
+                            editPosition = person.position
+                            editNameError = null
+                            editPositionError = null
                             showEditDialog = true
                         },
                         onDelete = {
@@ -172,16 +174,29 @@ fun EditPersonsScreen(
         if (showAddDialog) {
             AlertDialog(
                 onDismissRequest = { showAddDialog = false },
-                title = { Text("Добавить сотрудника") },
+                title = {
+                    Text(
+                        "Добавить сотрудника",
+                        style = MaterialTheme.typography.h6,
+                        maxLines = 2
+                    )
+                },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("ФИО")
                         OutlinedTextField(
                             value = newPersonName,
                             onValueChange = {
                                 newPersonName = it
                                 nameError = validateName(it)
                             },
-                            placeholder = { Text("Фамилия Имя Отчество") },
+                            modifier = Modifier.fillMaxWidth(),
                             isError = nameError != null,
                             singleLine = true
                         )
@@ -193,13 +208,14 @@ fun EditPersonsScreen(
                                 modifier = Modifier.padding(start = 16.dp, top = 4.dp)
                             )
                         }
+                        Text("Должность")
                         OutlinedTextField(
                             value = newPosition,
                             onValueChange = {
                                 newPosition = it
                                 positionError = validatePosition(it)
                             },
-                            placeholder = { Text("Должность") },
+                            modifier = Modifier.fillMaxWidth(),
                             isError = positionError != null,
                             singleLine = true
                         )
@@ -211,16 +227,18 @@ fun EditPersonsScreen(
                                 modifier = Modifier.padding(start = 16.dp, top = 4.dp)
                             )
                         }
+                        Text("Начальное количество прыжков")
                         OutlinedTextField(
                             value = initialScore,
                             onValueChange = {
                                 initialScore = it
                                 scoreError = validateScore(it)
                             },
-                            placeholder = { Text("Начальное количество прыжков") },
+                            modifier = Modifier.fillMaxWidth(),
                             isError = scoreError != null,
                             singleLine = true
                         )
+                        Text("Дата добавления (ГГГГ-ММ-ДД)")
                         OutlinedTextField(
                             value = addedDate,
                             onValueChange = {
@@ -228,7 +246,7 @@ fun EditPersonsScreen(
                                 addedDateError = runCatching { LocalDate.parse(it) }
                                     .fold({ null }, { "Введите дату в формате ГГГГ-ММ-ДД" })
                             },
-                            placeholder = { Text("Дата добавления (ГГГГ-ММ-ДД)") },
+                            modifier = Modifier.fillMaxWidth(),
                             isError = addedDateError != null,
                             singleLine = true
                         )
@@ -296,16 +314,29 @@ fun EditPersonsScreen(
         if (showEditDialog && personToEdit != null) {
             AlertDialog(
                 onDismissRequest = { showEditDialog = false },
-                title = { Text("Редактировать сотрудника") },
+                title = {
+                    Text(
+                        "Редактировать сотрудника",
+                        style = MaterialTheme.typography.h6,
+                        maxLines = 2
+                    )
+                },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 300.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("ФИО")
                         OutlinedTextField(
                             value = editName,
                             onValueChange = {
                                 editName = it
                                 editNameError = validateName(it)
                             },
-                            placeholder = { Text("Фамилия Имя Отчество") },
+                            modifier = Modifier.fillMaxWidth(),
                             isError = editNameError != null,
                             singleLine = true
                         )
@@ -317,37 +348,20 @@ fun EditPersonsScreen(
                                 modifier = Modifier.padding(start = 16.dp, top = 4.dp)
                             )
                         }
+                        Text("Должность")
                         OutlinedTextField(
-                            value = editTotalScore,
+                            value = editPosition,
                             onValueChange = {
-                                editTotalScore = it
-                                editTotalError = validateScore(it)
+                                editPosition = it
+                                editPositionError = validatePosition(it)
                             },
-                            placeholder = { Text("Стартовое количество прыжков") },
-                            isError = editTotalError != null,
+                            modifier = Modifier.fillMaxWidth(),
+                            isError = editPositionError != null,
                             singleLine = true
                         )
-                        if (editTotalError != null) {
+                        if (editPositionError != null) {
                             Text(
-                                text = editTotalError!!,
-                                color = MaterialTheme.colors.error,
-                                style = MaterialTheme.typography.caption,
-                                modifier = Modifier.padding(start = 16.dp, top = 4.dp)
-                            )
-                        }
-                        OutlinedTextField(
-                            value = editYearScore,
-                            onValueChange = {
-                                editYearScore = it
-                                editYearError = validateScore(it)
-                            },
-                            placeholder = { Text("Прыжков за текущий год") },
-                            isError = editYearError != null,
-                            singleLine = true
-                        )
-                        if (editYearError != null) {
-                            Text(
-                                text = editYearError!!,
+                                text = editPositionError!!,
                                 color = MaterialTheme.colors.error,
                                 style = MaterialTheme.typography.caption,
                                 modifier = Modifier.padding(start = 16.dp, top = 4.dp)
@@ -359,15 +373,13 @@ fun EditPersonsScreen(
                     TextButton(
                         onClick = {
                             val nameValid = validateName(editName) == null
-                            val totalValid = validateScore(editTotalScore) == null
-                            val yearValid = validateScore(editYearScore) == null
+                            val positionValid = validatePosition(editPosition) == null
 
-                            if (nameValid && totalValid && yearValid) {
+                            if (nameValid && positionValid) {
                                 transaction {
                                     Persons.update({ Persons.id eq personToEdit!!.id }) {
                                         it[Persons.name] = editName.trim()
-                                        it[Persons.scoreOfSkydiving] = editTotalScore.toIntOrNull() ?: 0
-                                        it[Persons.scoreOfSkydivingYear] = editYearScore.toIntOrNull() ?: 0
+                                        it[Persons.position] = editPosition.trim()
                                     }
                                 }
                                 updateTrigger++
@@ -426,24 +438,102 @@ fun PersonCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         elevation = 2.dp,
-        shape = RoundedCornerShape(8.dp)
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colors.surface
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(person.name, style = MaterialTheme.typography.body1)
-                Text("Стартовое количество прыжков: ${person.scoreOfSkydiving}", style = MaterialTheme.typography.caption)
-                Text("Добавлен: ${person.addedDate}", style = MaterialTheme.typography.caption)
-            }
-            Row {
-                TextButton(onClick = onEdit) {
-                    Text("Изменить")
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+//                    Text(
+//                        "СОТРУДНИК",
+//                        style = MaterialTheme.typography.overline,
+//                        color = MaterialTheme.colors.primary,
+//                        maxLines = 1,
+//                        softWrap = false,
+//                        overflow = TextOverflow.Ellipsis
+//                    )
+                    Text(
+                        person.name,
+                        style = MaterialTheme.typography.h6,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (person.position.isNotBlank()) {
+                        Text(
+                            person.position,
+                            style = MaterialTheme.typography.subtitle1,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-                Button(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, null)
+                Column {
+                    TextButton(onClick = onEdit) {
+                        Text(
+                            "Изменить",
+                            style = MaterialTheme.typography.button,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Button(
+                        onClick = onDelete,
+                        colors = ButtonDefaults.buttonColors(backgroundColor = MaterialTheme.colors.secondary),
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    ) {
+                        Icon(Icons.Default.Delete, null)
+                    }
+                }
+            }
+            Divider()
+            Surface(
+                color = MaterialTheme.colors.background,
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "СТАРТОВЫЕ ПРЫЖКИ",
+                            style = MaterialTheme.typography.overline,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            person.scoreOfSkydiving.toString(),
+                            style = MaterialTheme.typography.subtitle1,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "ДАТА ДОБАВЛЕНИЯ",
+                            style = MaterialTheme.typography.overline,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            person.addedDate.toString(),
+                            style = MaterialTheme.typography.subtitle1,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
