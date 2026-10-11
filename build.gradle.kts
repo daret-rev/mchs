@@ -25,6 +25,7 @@ dependencies {
 
     // Драйвер SQLite
     implementation("org.xerial:sqlite-jdbc:3.45.3.0")
+    implementation("org.apache.poi:poi-ooxml:5.4.1")
 
     // работа с датами
     implementation("org.jetbrains.exposed:exposed-java-time:0.51.1")

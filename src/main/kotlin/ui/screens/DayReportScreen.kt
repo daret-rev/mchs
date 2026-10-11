@@ -22,8 +22,6 @@ import androidx.compose.ui.unit.sp
 import org.jetbrains.exposed.sql.transactions.transaction
 import com.dar.daret_rev.models.Persons
 import com.dar.daret_rev.models.SkydivingDay
-import com.dar.daret_rev.utils.RecalcResult
-import com.dar.daret_rev.utils.RecalcService
 import org.jetbrains.exposed.sql.select
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
@@ -37,10 +35,16 @@ data class DayReportRow(
     var personName: String,
     var exercise: String,
     var count: Int,
+    var complexities: Int = 0,
     var totalAll: String = "",
     var totalYear: String = "",
     var totalPay: String = "",
     var isChanged: Boolean = false
+)
+
+private data class TotalsBeforeDate(
+    val allJumps: Int,
+    val jumpsThisYear: Int
 )
 
 @Composable
@@ -55,15 +59,34 @@ fun DayReportScreen(
     var nextTempId by remember { mutableStateOf(1) }
     val lazyListState = rememberLazyListState()
 
-    var changesMap by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) } // personId -> delta (старое - новое)
-    var showRecalcButton by remember { mutableStateOf(false) }
 
     // Загрузка сотрудников
-    val persons = remember {
+    val persons = remember(selectedDate) {
         transaction {
-            Persons.selectAll().map {
-                it[Persons.id] to it[Persons.name]
-            }.toMap()
+            Persons.selectAll().associate {
+                it[Persons.id] to (it[Persons.name] to it[Persons.addedDate])
+            }
+        }
+    }
+
+    val totalsBeforeDate = remember(selectedDate) {
+        transaction {
+            val startingTotals = Persons.selectAll().associate {
+                it[Persons.id] to it[Persons.scoreOfSkydiving]
+            }
+            val previousReports = SkydivingDay.selectAll()
+                .filter { it[SkydivingDay.date] < selectedDate }
+            val previousByPerson = previousReports.groupBy { it[SkydivingDay.personID] }
+
+            startingTotals.mapValues { (personId, startingTotal) ->
+                val personReports = previousByPerson[personId].orEmpty()
+                TotalsBeforeDate(
+                    allJumps = startingTotal + personReports.sumOf { it[SkydivingDay.count] },
+                    jumpsThisYear = personReports
+                        .filter { it[SkydivingDay.date].year == selectedDate.year }
+                        .sumOf { it[SkydivingDay.count] }
+                )
+            }
         }
     }
 
@@ -79,6 +102,7 @@ fun DayReportScreen(
                         personName = person[Persons.name],
                         exercise = it[SkydivingDay.exercise],
                         count = it[SkydivingDay.count],
+                        complexities = it[SkydivingDay.complexities],
                         totalAll = it[SkydivingDay.numScoreAll],
                         totalYear = it[SkydivingDay.numScoreYear],
                         totalPay = it[SkydivingDay.numScorePay],
@@ -178,7 +202,8 @@ fun DayReportScreen(
                     Text("№", modifier = Modifier.weight(0.5f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
                     Text("Фамилия И.О.", modifier = Modifier.weight(2f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
                     Text("№ упр.", modifier = Modifier.weight(1.5f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
-                    Text("Кол-во", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
+                    Text("Прыжки", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
+                    Text("Сложности", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
                     Text("Всего", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
                     Text("В году", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
                     Text("К оплате", modifier = Modifier.weight(1f).border(1.dp, Color.Black).padding(8.dp), color = Color.White)
@@ -187,7 +212,21 @@ fun DayReportScreen(
 
                 // Строки таблицы
                 LazyColumn(state = lazyListState) {
-                    itemsIndexed(rows) { index, row ->
+                    itemsIndexed(rows.map { row ->
+                        val baseline = totalsBeforeDate[row.personId]
+                        if (baseline == null || row.count <= 0) {
+                            row.copy(totalAll = "", totalYear = "", totalPay = row.complexities.toString())
+                        } else {
+                            row.copy(
+                                totalAll = formatRange(baseline.allJumps + 1, baseline.allJumps + row.count),
+                                totalYear = formatRange(
+                                    baseline.jumpsThisYear + 1,
+                                    baseline.jumpsThisYear + row.count
+                                ),
+                                totalPay = row.complexities.toString()
+                            )
+                        }
+                    }) { index, row ->
                         TableRow(
                             index = index + 1,
                             row = row,
@@ -217,41 +256,14 @@ fun DayReportScreen(
                             onDelete = {
                                 rows = rows.filterIndexed { i, _ -> i != index }
                             },
+                            onComplexitiesChange = { complexities ->
+                                rows = rows.mapIndexed { i, r ->
+                                    if (i == index) r.copy(complexities = complexities) else r
+                                }
+                            },
                             onCountChange = { newCount ->
-                                val oldCount = row.count
-                                if (oldCount != newCount) {
-                                    val delta = newCount - oldCount
-                                    changesMap = changesMap.toMutableMap().apply {
-                                        this[row.personId] = (this[row.personId] ?: 0) + delta
-                                    }
-                                    showRecalcButton = true
-
-                                    val updatedRow = if (row.isChanged) {
-                                        // Существующая строка — сдвигаем диапазоны на дельту
-                                        val shiftAll = shiftRange(row.totalAll, delta)
-                                        val shiftYear = shiftRange(row.totalYear, delta)
-                                        val shiftPay = shiftRange(row.totalPay, delta)
-                                        row.copy(
-                                            count = newCount,
-                                            totalAll = shiftAll,
-                                            totalYear = shiftYear,
-                                            totalPay = shiftPay,
-                                            isChanged = true
-                                        )
-                                    } else {
-                                        // Новая строка — пересчитываем с нуля
-                                        val totals = recalculateTotals(row.personId, newCount)
-                                        row.copy(
-                                            count = newCount,
-                                            totalAll = totals.first,
-                                            totalYear = totals.second,
-                                            totalPay = totals.third,
-                                            isChanged = true
-                                        )
-                                    }
-                                    rows = rows.mapIndexed { i, r ->
-                                        if (i == index) updatedRow else r
-                                    }
+                                rows = rows.mapIndexed { i, r ->
+                                    if (i == index) r.copy(count = newCount) else r
                                 }
                             }
                         )
@@ -268,8 +280,9 @@ fun DayReportScreen(
             title = { Text("Выберите сотрудника") },
             text = {
                 Column {
-                    persons.forEach { (id, name) ->
-                        if (rows.none { it.personId == id }) {
+                    persons.forEach { (id, person) ->
+                        val (name, addedDate) = person
+                        if (selectedDate >= addedDate && rows.none { it.personId == id }) {
                             TextButton(
                                 onClick = {
                                     val newRow = DayReportRow(
@@ -278,6 +291,7 @@ fun DayReportScreen(
                                         personName = name,
                                         exercise = "",
                                         count = 0,
+                                        complexities = 0,
                                         totalAll = "",
                                         totalYear = "",
                                         totalPay = ""
@@ -314,9 +328,7 @@ fun DayReportScreen(
                         saveAndRecalc(
                             selectedDate = selectedDate,
                             rows = rows,
-                            changesMap = changesMap,
                             onSave = onSave,
-                            onRecalc = { date, map -> RecalcService.recalculate(date, map) },
                             onClose = { showBackDialog = false; onBack() }
                         )
                     },
@@ -381,11 +393,13 @@ fun TableRow(
     onMoveDown: () -> Unit,
     onUpdate: (DayReportRow) -> Unit,
     onDelete: () -> Unit,
+    onComplexitiesChange: (Int) -> Unit,
     onCountChange: (Int) -> Unit
 ) {
     key(row.tempId) {
         var localExercise by remember { mutableStateOf(row.exercise) }
         var localCount by remember { mutableStateOf(row.count.toString()) }
+        var localComplexities by remember { mutableStateOf(row.complexities.toString()) }
         var isCountError by remember { mutableStateOf(false) }
 
         Row(
@@ -466,6 +480,20 @@ fun TableRow(
 
             VerticalDivider(height = 48.dp)
 
+            OutlinedTextField(
+                value = localComplexities,
+                onValueChange = { value ->
+                    localComplexities = value
+                    value.toIntOrNull()?.takeIf { it >= 0 }?.let { onComplexitiesChange(it) }
+                },
+                modifier = Modifier.weight(1f).padding(4.dp),
+                singleLine = true,
+                placeholder = { Text("8", fontSize = 10.sp) },
+                isError = localComplexities.toIntOrNull()?.let { it < 0 } ?: true
+            )
+
+            VerticalDivider(height = 48.dp)
+
             // Всего
             Text(
                 text = row.totalAll,
@@ -531,23 +559,10 @@ fun VerticalDivider(height: Dp) {
 fun saveAndRecalc(
     selectedDate: LocalDate,
     rows: List<DayReportRow>,
-    changesMap: Map<Int, Int>,
     onSave: (LocalDate, List<DayReportRow>) -> Unit,
-    onRecalc: (LocalDate, Map<Int, Int>) -> RecalcResult,
     onClose: () -> Unit
 ) {
-    // 1. Сохраняем текущий отчёт
     onSave(selectedDate, rows)
-
-    // 2. Если есть изменения, запускаем сервис
-    if (changesMap.isNotEmpty()) {
-        val result = onRecalc(selectedDate, changesMap)
-        if (!result.success) {
-            // Показать ошибку
-        }
-    }
-
-    // 3. Закрываем
     onClose()
 }
 
@@ -563,3 +578,6 @@ fun shiftRange(range: String, delta: Int): String {
         "${start + delta}-${end + delta}"
     }
 }
+
+private fun formatRange(first: Int, last: Int): String =
+    if (first == last) first.toString() else "$first-$last"

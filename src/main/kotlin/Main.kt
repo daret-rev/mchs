@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import com.dar.daret_rev.ui.screens.StartScreen
+import com.dar.daret_rev.ui.screens.MonthlyReportScreen
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,59 @@ import org.jetbrains.exposed.sql.update
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
+private fun saveDayReport(date: LocalDate, rows: List<com.dar.daret_rev.ui.screens.DayReportRow>) {
+    transaction {
+        val affectedPersonIds = (SkydivingDay.select { SkydivingDay.date eq date }
+            .map { it[SkydivingDay.personID] } + rows.map { it.personId }).toSet()
+
+        SkydivingDay.deleteWhere { SkydivingDay.date eq date }
+
+        rows.forEach { row ->
+            val person = Persons.select { Persons.id eq row.personId }.single()
+            require(date >= person[Persons.addedDate]) {
+                "Сотрудник ${person[Persons.name]} добавлен позже даты отчёта"
+            }
+            SkydivingDay.insert {
+                it[SkydivingDay.personID] = row.personId
+                it[SkydivingDay.date] = date
+                it[SkydivingDay.exercise] = row.exercise
+                it[SkydivingDay.count] = row.count
+                it[SkydivingDay.complexities] = row.complexities
+                it[SkydivingDay.numScoreAll] = row.totalAll
+                it[SkydivingDay.numScoreYear] = row.totalYear
+                it[SkydivingDay.numScorePay] = row.complexities.toString()
+            }
+        }
+
+        affectedPersonIds.forEach { personId ->
+            val person = Persons.select { Persons.id eq personId }.single()
+            var totalJumps = person[Persons.scoreOfSkydiving]
+            val jumpsByYear = mutableMapOf<Int, Int>()
+            val personReports = SkydivingDay.select { SkydivingDay.personID eq personId }
+                .toList()
+                .sortedWith(compareBy({ it[SkydivingDay.date] }, { it[SkydivingDay.dayID] }))
+
+            personReports.forEach { report ->
+                val reportDate = report[SkydivingDay.date]
+                val count = report[SkydivingDay.count]
+                val yearTotal = jumpsByYear.getOrDefault(reportDate.year, 0)
+                val allRange = formatRange(totalJumps + 1, totalJumps + count)
+                val yearRange = formatRange(yearTotal + 1, yearTotal + count)
+
+                SkydivingDay.update({ SkydivingDay.dayID eq report[SkydivingDay.dayID] }) {
+                    it[SkydivingDay.numScoreAll] = allRange
+                    it[SkydivingDay.numScoreYear] = yearRange
+                    it[SkydivingDay.numScorePay] = report[SkydivingDay.complexities].toString()
+                }
+                totalJumps += count
+                jumpsByYear[reportDate.year] = yearTotal + count
+            }
+        }
+    }
+}
+
+private fun formatRange(first: Int, last: Int): String =
+    if (first == last) first.toString() else "$first-$last"
 
 fun main() = application {
     initDatabase()
@@ -58,6 +112,9 @@ fun main() = application {
                         // TODO: экран создания отчёта
                         Text("Экран создания отчёта (в разработке)")
                     }
+                    "newMonthReport" -> MonthlyReportScreen(
+                        onBack = { currentScreen = "start" }
+                    )
                     "editPersons" -> EditPersonsScreen(
                         onBack = { currentScreen = "start" },
                         onEditEmployee = { id -> /* TODO: диалог редактирования */ },
@@ -73,44 +130,7 @@ fun main() = application {
                         DayReportScreen(
                             selectedDate = selectedReportDate!!,
                             onSave = { date, rows ->
-                                transaction {
-                                    // Сначала получаем старые значения для расчёта дельты
-                                    val oldRows = SkydivingDay.select { SkydivingDay.date eq date }.toList()
-                                    val oldCounts = oldRows.associate { it[SkydivingDay.personID] to it[SkydivingDay.count] }
-
-                                    // Удаляем старые записи
-                                    SkydivingDay.deleteWhere { SkydivingDay.date eq date }
-
-                                    rows.forEach { row ->
-                                        SkydivingDay.insert {
-                                            it[SkydivingDay.personID] = row.personId
-                                            it[SkydivingDay.date] = date
-                                            it[SkydivingDay.exercise] = row.exercise
-                                            it[SkydivingDay.count] = row.count
-                                            it[SkydivingDay.numScoreAll] = row.totalAll
-                                            it[SkydivingDay.numScoreYear] = row.totalYear
-                                            it[SkydivingDay.numScorePay] = row.totalPay
-                                        }
-
-                                        // Расчёт дельты
-                                        val oldCount = oldCounts[row.personId] ?: 0
-                                        val delta = row.count - oldCount
-
-                                        if (delta != 0) {
-                                            val currentPerson = Persons.select { Persons.id eq row.personId }.single()
-
-                                            Persons.update({ Persons.id eq row.personId }) {
-                                                it[Persons.scoreOfSkydiving] = currentPerson[Persons.scoreOfSkydiving] + delta
-                                            }
-
-                                            if (date.year == LocalDate.now().year) {
-                                                Persons.update({ Persons.id eq row.personId }) {
-                                                    it[Persons.scoreOfSkydivingYear] = currentPerson[Persons.scoreOfSkydivingYear] + delta
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                                saveDayReport(date, rows)
                                 currentScreen = "start"
                             },
                             onBack = { currentScreen = "start" }
@@ -136,37 +156,7 @@ fun main() = application {
                             DayReportScreen(
                                 selectedDate = selectedDate!!,
                                 onSave = { date, rows ->
-                                    transaction {
-                                        // Удаляем старые записи за эту дату
-                                        SkydivingDay.deleteWhere { SkydivingDay.date eq date }
-
-                                        rows.forEach { row ->
-                                            SkydivingDay.insert {
-                                                it[SkydivingDay.personID] = row.personId
-                                                it[SkydivingDay.date] = date
-                                                it[SkydivingDay.exercise] = row.exercise
-                                                it[SkydivingDay.count] = row.count
-                                                it[SkydivingDay.numScoreAll] = row.totalAll
-                                                it[SkydivingDay.numScoreYear] = row.totalYear
-                                                it[SkydivingDay.numScorePay] = row.totalPay
-                                            }
-
-                                            // Обновляем глобальные счётчики в Persons
-                                            val currentPerson = Persons.select { Persons.id eq row.personId }.single()
-
-                                            // Общее количество всегда обновляем
-                                            Persons.update({ Persons.id eq row.personId }) {
-                                                it[Persons.scoreOfSkydiving] = currentPerson[Persons.scoreOfSkydiving] + row.count
-                                            }
-
-                                            // Годовое количество — только если отчёт за текущий год
-                                            if (date.year == LocalDate.now().year) {
-                                                Persons.update({ Persons.id eq row.personId }) {
-                                                    it[Persons.scoreOfSkydivingYear] = currentPerson[Persons.scoreOfSkydivingYear] + row.count
-                                                }
-                                            }
-                                        }
-                                    }
+                                    saveDayReport(date, rows)
                                     currentScreen = "start"
                                 },
                                 onBack = { currentScreen = "start" }

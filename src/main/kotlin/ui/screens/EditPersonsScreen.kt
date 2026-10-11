@@ -26,6 +26,7 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.update
+import java.time.LocalDate
 
 
 class EditPersonsScreen {
@@ -47,17 +48,27 @@ fun EditPersonsScreen(
 
     // данные вводимые в форму добавления
     var newPersonName by remember { mutableStateOf("") }
+    var newPosition by remember { mutableStateOf("") }
     var initialScore by remember { mutableStateOf("") }
-    var initialYearScore by remember { mutableStateOf("") }
+    var addedDate by remember { mutableStateOf(LocalDate.now().toString()) }
+    var addedDateError by remember { mutableStateOf<String?>(null) }
 
     // тригеры валидации полей
     var nameError by remember { mutableStateOf<String?>(null) }
+    var positionError by remember { mutableStateOf<String?>(null) }
     var scoreError by remember { mutableStateOf<String?>(null) }
-    var yearScoreError by remember { mutableStateOf<String?>(null) }
 
     val validateName = { name: String ->
         val parts = name.trim().split(Regex("\\s+"))
         if (parts.size == 3) null else "Введите ПОЛНЫЕ фамилию, имя и отчество через ПРОБЕЛ"
+    }
+
+    val validatePosition = { position: String ->
+        var flag = true
+        for (c in position) {
+            if (c.isDigit()) flag = false
+        }
+        if (flag) null else "Используйте только строковые символы"
     }
 
     val validateScore = { score: String ->
@@ -81,8 +92,11 @@ fun EditPersonsScreen(
                 PersonItem(
                     id = it[Persons.id],
                     name = it[Persons.name],
+                    position = it[Persons.position],
                     scoreOfSkydiving = it[Persons.scoreOfSkydiving],
-                    scoreOfSkydivingYear = it[Persons.scoreOfSkydivingYear]
+                    scoreOfSkydivingYear = it[Persons.scoreOfSkydivingYear],
+                    scoreOfSkydivingMonth = it[Persons.scoreOfSkydivingMonth],
+                    addedDate = it[Persons.addedDate]
                 )
             }
         }
@@ -180,6 +194,24 @@ fun EditPersonsScreen(
                             )
                         }
                         OutlinedTextField(
+                            value = newPosition,
+                            onValueChange = {
+                                newPosition = it
+                                positionError = validatePosition(it)
+                            },
+                            placeholder = { Text("Должность") },
+                            isError = positionError != null,
+                            singleLine = true
+                        )
+                        if (positionError != null) {
+                            Text(
+                                text = positionError!!,
+                                color = MaterialTheme.colors.error,
+                                style = MaterialTheme.typography.caption,
+                                modifier = Modifier.padding(start = 16.dp, top = 4.dp)
+                            )
+                        }
+                        OutlinedTextField(
                             value = initialScore,
                             onValueChange = {
                                 initialScore = it
@@ -189,6 +221,20 @@ fun EditPersonsScreen(
                             isError = scoreError != null,
                             singleLine = true
                         )
+                        OutlinedTextField(
+                            value = addedDate,
+                            onValueChange = {
+                                addedDate = it
+                                addedDateError = runCatching { LocalDate.parse(it) }
+                                    .fold({ null }, { "Введите дату в формате ГГГГ-ММ-ДД" })
+                            },
+                            placeholder = { Text("Дата добавления (ГГГГ-ММ-ДД)") },
+                            isError = addedDateError != null,
+                            singleLine = true
+                        )
+                        addedDateError?.let {
+                            Text(it, color = MaterialTheme.colors.error, style = MaterialTheme.typography.caption)
+                        }
                         if (scoreError != null) {
                             Text(
                                 text = scoreError!!,
@@ -197,23 +243,8 @@ fun EditPersonsScreen(
                                 modifier = Modifier.padding(start = 16.dp, top = 4.dp)
                             )
                         }
-                        OutlinedTextField(
-                            value = initialYearScore,
-                            onValueChange = {
-                                initialYearScore = it
-                                yearScoreError = validateScore(it)
-                                            },
-                            placeholder = { Text("Прыжков за текущий год") },
-                            singleLine = true
-                        )
-                        if (yearScoreError != null) {
-                            Text(
-                                text = yearScoreError!!,
-                                color = MaterialTheme.colors.error,
-                                style = MaterialTheme.typography.caption,
-                                modifier = Modifier.padding(start = 16.dp, top = 4.dp)
-                            )
-                        }
+
+
                     }
                 },
                 confirmButton = {
@@ -221,21 +252,30 @@ fun EditPersonsScreen(
                         onClick = {
                             val nameValid = validateName(newPersonName) == null
                             val scoreValid = validateScore(initialScore) == null
+                            val parsedAddedDate = runCatching { LocalDate.parse(addedDate) }.getOrNull()
+                            if (parsedAddedDate == null) {
+                                addedDateError = "Введите дату в формате ГГГГ-ММ-ДД"
+                            }
 
-                            if (nameValid && scoreValid) {
+                            if (nameValid && scoreValid && parsedAddedDate != null) {
                                 transaction {
                                     Persons.insert {
                                         it[name] = newPersonName.trim()
+                                        it[position] = newPosition.trim()
                                         it[scoreOfSkydiving] = initialScore.toIntOrNull() ?: 0
-                                        it[scoreOfSkydivingYear] = initialYearScore.toIntOrNull() ?: 0
+                                        it[scoreOfSkydivingYear] = 0
+                                        it[scoreOfSkydivingMonth] = 0
+                                        it[Persons.addedDate] = parsedAddedDate
                                     }
                                 }
                                 newPersonName = ""
+                                newPosition = ""
                                 initialScore = ""
-                                initialYearScore = ""
+                                addedDate = LocalDate.now().toString()
+                                addedDateError = null
                                 nameError = null
+                                positionError = null
                                 scoreError = null
-                                yearScoreError = null
                                 showAddDialog = false
                                 updateTrigger++
                             }
@@ -283,7 +323,7 @@ fun EditPersonsScreen(
                                 editTotalScore = it
                                 editTotalError = validateScore(it)
                             },
-                            placeholder = { Text("Общее количество прыжков") },
+                            placeholder = { Text("Стартовое количество прыжков") },
                             isError = editTotalError != null,
                             singleLine = true
                         )
@@ -395,7 +435,8 @@ fun PersonCard(
         ) {
             Column {
                 Text(person.name, style = MaterialTheme.typography.body1)
-                Text("Всего прыжков: ${person.scoreOfSkydiving}", style = MaterialTheme.typography.caption)
+                Text("Стартовое количество прыжков: ${person.scoreOfSkydiving}", style = MaterialTheme.typography.caption)
+                Text("Добавлен: ${person.addedDate}", style = MaterialTheme.typography.caption)
             }
             Row {
                 TextButton(onClick = onEdit) {

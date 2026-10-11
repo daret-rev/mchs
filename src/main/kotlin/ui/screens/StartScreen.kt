@@ -54,9 +54,6 @@ fun StartScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var reportToDelete by remember { mutableStateOf<ReportItem?>(null) }
 
-    // диалог загоушка
-    var showPlaceholderDialog by remember { mutableStateOf(false) }
-
     // меню файлов
     var showFileMenu by remember { mutableStateOf(false) }
 
@@ -120,12 +117,12 @@ fun StartScreen(
                 }
 
                 Button(
-                    onClick = { showPlaceholderDialog = true },
+                    onClick = onNewMonthReport,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.Add, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Создать новый отчёт")
+                    Text("Месячный рапорт")
                 }
             }
 
@@ -206,19 +203,6 @@ fun StartScreen(
                     confirmButton = {
                         TextButton(onClick = { showFileMenu = false }) {
                             Text("Отмена")
-                        }
-                    }
-                )
-            }
-
-            if (showPlaceholderDialog) {
-                AlertDialog(
-                    onDismissRequest = { showPlaceholderDialog = false },
-                    title = { Text("В разработке") },
-                    text = { Text("Функция создания месячных отчётов будет добавлена позже") },
-                    confirmButton = {
-                        TextButton(onClick = { showPlaceholderDialog = false }) {
-                            Text("OK")
                         }
                     }
                 )

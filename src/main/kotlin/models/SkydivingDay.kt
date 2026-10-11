@@ -10,6 +10,7 @@ object SkydivingDay : Table("SkydivingDay") {
     val date = date("date")
     val exercise = varchar("exercise", 50)
     val count = integer("count")
+    val complexities = integer("complexities").default(0)
     val numScoreAll = varchar("numScoreAll", 50)
     val numScoreYear = varchar("numScoreYear", 50)
     val numScorePay = varchar("numScorePay", 50)
