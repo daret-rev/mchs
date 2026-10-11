@@ -22,6 +22,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import com.dar.daret_rev.ui.screens.StartScreen
 import com.dar.daret_rev.ui.screens.MonthlyReportScreen
+import com.dar.daret_rev.ui.screens.HelpScreen
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
 import androidx.compose.material.lightColors
@@ -153,6 +154,7 @@ fun main() = application {
                         onNewMonthReport = { currentScreen = "newMonthReport" },
                         onNewDayReport = { currentScreen = "newDayReport" },
                         onEditPersons = { currentScreen = "editPersons" },
+                        onOpenHelp = { currentScreen = "help" },
                         fontScale = fontScale,
                         onFontScaleChange = {
                             fontScale = it
@@ -168,6 +170,9 @@ fun main() = application {
                         Text("Экран создания отчёта (в разработке)")
                     }
                     "newMonthReport" -> MonthlyReportScreen(
+                        onBack = { currentScreen = "start" }
+                    )
+                    "help" -> HelpScreen(
                         onBack = { currentScreen = "start" }
                     )
                     "editPersons" -> EditPersonsScreen(

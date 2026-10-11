@@ -47,3 +47,9 @@ kotlin {
 tasks.test {
     useJUnitPlatform()
 }
+
+tasks.processResources {
+    from("docs_user") {
+        into("help")
+    }
+}

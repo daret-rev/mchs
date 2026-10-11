@@ -43,6 +43,7 @@ fun StartScreen(
     onNewMonthReport: () -> Unit,
     onNewDayReport: () -> Unit,
     onEditPersons: () -> Unit,
+    onOpenHelp: () -> Unit,
     fontScale: Float,
     onFontScaleChange: (Float) -> Unit,
     onOpenReport: (String) -> Unit
@@ -107,6 +108,13 @@ fun StartScreen(
                 Icon(Icons.Default.Settings, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text("Настройки")
+            }
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(
+                onClick = onOpenHelp,
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Помощь")
             }
         }
 
