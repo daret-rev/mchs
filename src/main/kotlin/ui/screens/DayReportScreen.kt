@@ -24,6 +24,7 @@ import com.dar.daret_rev.models.SkydivingDay
 import org.jetbrains.exposed.sql.select
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.and
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -55,6 +56,7 @@ fun DayReportScreen(
     var rows by remember { mutableStateOf<List<DayReportRow>>(emptyList()) }
     var showAddPersonDialog by remember { mutableStateOf(false) }
     var showBackDialog by remember { mutableStateOf(false) }
+    var loadWarning by remember { mutableStateOf<String?>(null) }
     var nextTempId by remember { mutableStateOf(1) }
     val lazyListState = rememberLazyListState()
 
@@ -91,27 +93,41 @@ fun DayReportScreen(
 
     // загрузка данных
     LaunchedEffect(selectedDate) {
-        val existingRows = transaction {
-            SkydivingDay.select { SkydivingDay.date eq selectedDate }
-                .map {
-                    val person = Persons.select { Persons.id eq it[SkydivingDay.personID] }.single()
-                    DayReportRow(
-                        tempId = it[SkydivingDay.dayID],
-                        personId = it[SkydivingDay.personID],
-                        personName = person[Persons.name],
-                        exercise = it[SkydivingDay.exercise],
-                        count = it[SkydivingDay.count],
-                        complexities = it[SkydivingDay.complexities],
-                        totalAll = it[SkydivingDay.numScoreAll],
-                        totalYear = it[SkydivingDay.numScoreYear],
-                        totalPay = it[SkydivingDay.numScorePay],
-                        isChanged = true
-                    )
-                }
-                .sortedBy { it.personName }
+        val (existingRows, removedRows) = transaction {
+            val peopleById = Persons.selectAll().associate {
+                it[Persons.id] to it[Persons.name]
+            }
+            val reportRows = SkydivingDay.select { SkydivingDay.date eq selectedDate }.toList()
+            val orphanedRows = reportRows.filter { it[SkydivingDay.personID] !in peopleById }
+            orphanedRows.forEach { orphanedRow ->
+                SkydivingDay.deleteWhere { SkydivingDay.dayID eq orphanedRow[SkydivingDay.dayID] }
+            }
+
+            val existingRows = reportRows.mapNotNull { report ->
+                val personName = peopleById[report[SkydivingDay.personID]] ?: return@mapNotNull null
+                DayReportRow(
+                    tempId = report[SkydivingDay.dayID],
+                    personId = report[SkydivingDay.personID],
+                    personName = personName,
+                    exercise = report[SkydivingDay.exercise],
+                    count = report[SkydivingDay.count],
+                    complexities = report[SkydivingDay.complexities],
+                    totalAll = report[SkydivingDay.numScoreAll],
+                    totalYear = report[SkydivingDay.numScoreYear],
+                    totalPay = report[SkydivingDay.numScorePay],
+                    isChanged = true
+                )
+            }.sortedBy { it.personName }
+            existingRows to orphanedRows.size
         }
         rows = existingRows
         nextTempId = (existingRows.maxOfOrNull { it.tempId } ?: 0) + 1
+        loadWarning = if (removedRows > 0) {
+            "Найдено записей для уже удалённых сотрудников: $removedRows. " +
+                "Такие строки удалены. Остальные данные отчёта отображены."
+        } else {
+            null
+        }
     }
 
     // Функция пересчёта сумм для человека
@@ -270,6 +286,19 @@ fun DayReportScreen(
                 }
             }
         }
+    }
+
+    loadWarning?.let { message ->
+        AlertDialog(
+            onDismissRequest = { loadWarning = null },
+            title = { Text("Отчёт восстановлен") },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { loadWarning = null }) {
+                    Text("Понятно")
+                }
+            }
+        )
     }
 
     // Диалог добавления человека
