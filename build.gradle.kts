@@ -48,6 +48,7 @@ compose.desktop {
             windows {
                 menuGroup = "MCHS"
                 shortcut = true
+                console = true
             }
         }
     }
