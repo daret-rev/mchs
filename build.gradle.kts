@@ -37,6 +37,19 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "com.dar.daret_rev.MainKt"
+
+        nativeDistributions {
+            targetFormats(org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi)
+            packageName = "MCHS"
+            packageVersion = "1.0.0"
+            vendor = "Daret (daret-rev)"
+            includeAllModules = true
+
+            windows {
+                menuGroup = "MCHS"
+                shortcut = true
+            }
+        }
     }
 }
 
